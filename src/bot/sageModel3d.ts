@@ -15,7 +15,8 @@ export interface Pose3D {
   browL: number; browR: number; browY: number;
 }
 
-export type ScreenFlash = 'yawn' | 'alert' | 'angry' | 'sound';
+export type ScreenFlash = 'yawn' | 'alert' | 'angry' | 'sound' | 'drink';
+export interface Outfit { winter: boolean; rain: boolean; hot: boolean }
 export type ScreenMood = 'idle' | 'listening' | 'thinking' | 'talking' | 'happy' | 'puppy' | 'sleep';
 
 const D = Math.PI / 180;
@@ -373,6 +374,108 @@ export function createSageModel(canvas: HTMLCanvasElement) {
   const armL = makeArm(-1);
   const armR = makeArm(1);
 
+  // ---- wardrobe (toggled by the habitat) ----
+  const knit = (a: string, b: string) => {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+    const g = c.getContext('2d')!;
+    for (let y = 0; y < 64; y += 16) { g.fillStyle = (y / 16) % 2 ? b : a; g.fillRect(0, y, 64, 16); }
+    g.strokeStyle = 'rgba(0,0,0,.15)';
+    for (let x = 0; x < 64; x += 4) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 2, 64); g.stroke(); }
+    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
+    tx.wrapS = tx.wrapT = THREE.RepeatWrapping;
+    return new THREE.MeshStandardMaterial({ map: tx, roughness: 0.95 });
+  };
+  const woolMat = knit('#b8352b', '#e9dcc0');
+  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xf2c230, roughness: 0.35, metalness: 0.05 });
+
+  const winterGear = new THREE.Group();
+  // muffler around the neck joint, with a tail flapping in front
+  const muffler = new THREE.Mesh(new THREE.TorusGeometry(10, 5.5, 10, 24), woolMat);
+  muffler.rotation.x = Math.PI / 2; muffler.position.set(0, 88, 0);
+  const mufflerTail = new THREE.Mesh(new RoundedBoxGeometry(9, 26, 4, 2, 1.5), woolMat);
+  mufflerTail.position.set(-8, 76, 11); mufflerTail.rotation.z = 0.25;
+  winterGear.add(muffler, mufflerTail);
+  body.add(winterGear);
+  // beanie spanning both eye housings, with a pompom
+  const beanie = new THREE.Group();
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(20, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), woolMat);
+  dome.scale.set(2.3, 1, 1.2);
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(46, 47, 8, 28, 1, true), woolMat);
+  cuff.scale.set(1, 1, 0.52); cuff.position.y = 2;
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(7, 14, 10), new THREE.MeshStandardMaterial({ color: 0xf1e8d6, roughness: 1 }));
+  pom.position.y = 22;
+  beanie.add(dome, cuff, pom);
+  beanie.position.set(0, 36, 4);
+  head.add(beanie);
+
+  const rainGear = new THREE.Group();
+  // raincoat: side, back and shoulder panels so the chest screen stays visible
+  for (const side of [-1, 1]) {
+    const panel = new THREE.Mesh(new RoundedBoxGeometry(5, 84, 88, 2, 2), yellowMat);
+    panel.position.set(side * 52.5, 44, 0);
+    rainGear.add(panel);
+    const lapel = new THREE.Mesh(new RoundedBoxGeometry(14, 84, 4, 2, 1.5), yellowMat);
+    lapel.position.set(side * 45, 44, 42.5);
+    rainGear.add(lapel);
+  }
+  const back = new THREE.Mesh(new RoundedBoxGeometry(108, 84, 5, 2, 2), yellowMat);
+  back.position.set(0, 44, -43);
+  const yoke = new THREE.Mesh(new RoundedBoxGeometry(110, 6, 92, 2, 2.5), yellowMat);
+  yoke.position.set(0, 86, 0);
+  rainGear.add(back, yoke);
+  for (let k = 0; k < 3; k++) { // toggle buttons
+    const btn = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 2, 10), darkMetal);
+    btn.rotation.x = Math.PI / 2; btn.position.set(-45, 70 - k * 22, 45);
+    rainGear.add(btn);
+  }
+  body.add(rainGear);
+  // sou'wester rain hat
+  const rainHat = new THREE.Group();
+  const crown = new THREE.Mesh(new THREE.SphereGeometry(18, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), yellowMat);
+  crown.scale.set(2.2, 1, 1.15);
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(52, 56, 2.5, 32), yellowMat);
+  brim.scale.set(1, 1, 0.62); brim.rotation.x = -0.12;
+  rainHat.add(crown, brim);
+  rainHat.position.set(0, 36, 4);
+  head.add(rainHat);
+
+  // sweat drops beside the eyes
+  const sweatMat = new THREE.MeshPhysicalMaterial({ color: 0x9fd3ff, roughness: 0.05, transparent: true, opacity: 0.85, clearcoat: 1 });
+  const drops = [-1, 1].map((side) => {
+    const d = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 10), sweatMat);
+    d.scale.set(1, 1.5, 1);
+    d.userData.side = side;
+    head.add(d);
+    return d;
+  });
+
+  // water bottle held in the right claw
+  const bottle = new THREE.Group();
+  const bottleBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(5.5, 5.5, 22, 16),
+    new THREE.MeshPhysicalMaterial({ color: 0x7ec8ff, roughness: 0.1, transparent: true, opacity: 0.7, clearcoat: 1 }),
+  );
+  const water = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 4.8, 14, 14), new THREE.MeshStandardMaterial({ color: 0x3f9ae0, transparent: true, opacity: 0.8 }));
+  water.position.y = -3.5;
+  const capM = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 4, 12), new THREE.MeshStandardMaterial({ color: 0x2f6fb0 }));
+  capM.position.y = 13;
+  bottle.add(bottleBody, water, capM);
+  bottle.position.set(0, -50, 10);
+  bottle.rotation.x = -0.3;
+  armR.add(bottle);
+
+  let outfit: Outfit = { winter: false, rain: false, hot: false };
+  const setOutfit = (o: Outfit) => {
+    outfit = o;
+    winterGear.visible = o.winter && !o.rain;
+    beanie.visible = o.winter && !o.rain;
+    rainGear.visible = o.rain;
+    rainHat.visible = o.rain;
+    drops.forEach((d) => { d.visible = o.hot; });
+    bottle.visible = o.hot;
+  };
+  setOutfit(outfit);
+
   // ---- screen drawing ----
   let screenMood: ScreenMood = 'idle';
   let pulse = 0; // 0 = calm … ~1.4 = panicking (fast mouse)
@@ -471,6 +574,13 @@ export function createSageModel(canvas: HTMLCanvasElement) {
         g.beginPath(); g.moveTo(44, 40); g.lineTo(80, 58); g.moveTo(148, 40); g.lineTo(112, 58);
         g.moveTo(60, 98); g.quadraticCurveTo(96, 74, 132, 98); g.stroke();
         break;
+      case 'drink': { // water level dropping
+        g.fillStyle = '#7ec8ff';
+        const lvl = 0.5 + 0.5 * Math.cos(t * 2.2);
+        g.fillRect(70, 30 + (1 - lvl) * 66, 52, lvl * 66);
+        g.strokeStyle = '#7ec8ff'; g.lineWidth = 4; g.strokeRect(68, 28, 56, 70);
+        break;
+      }
       case 'sound': { // speaker with pulsing waves
         g.fillStyle = '#8fd17a'; g.strokeStyle = '#8fd17a';
         g.beginPath(); g.moveTo(46, 52); g.lineTo(64, 52); g.lineTo(86, 34); g.lineTo(86, 94); g.lineTo(64, 76); g.lineTo(46, 76); g.fill();
@@ -531,6 +641,14 @@ export function createSageModel(canvas: HTMLCanvasElement) {
       e.brow.position.y = 18 - P.browY;
       e.brow.rotation.z = (i === 0 ? -P.browL : -P.browR) * D;
     });
+    // sweat drops trickle down and respawn
+    if (outfit.hot) drops.forEach((d, i) => {
+      const q = (t * 0.6 + i * 0.5) % 1;
+      d.position.set(d.userData.side * (48 + i), 26 - q * 26, 20);
+      const k = q < 0.85 ? 1 : (1 - q) / 0.15;
+      d.scale.set(k, k * 1.5, k);
+    });
+    mufflerTail.rotation.z = 0.25 + Math.sin(t * 2.3) * 0.08;
     drawScreen(t);
   };
 
@@ -549,7 +667,7 @@ export function createSageModel(canvas: HTMLCanvasElement) {
     renderer.dispose();
   };
 
-  return { apply, setMood, setPulse, showFlash, resize, render, dispose };
+  return { apply, setMood, setPulse, showFlash, setOutfit, resize, render, dispose };
 }
 
 export type SageModel = ReturnType<typeof createSageModel>;

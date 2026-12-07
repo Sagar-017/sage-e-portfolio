@@ -11,13 +11,13 @@ export const profile = {
   linkedin: 'https://www.linkedin.com/in/sagar-017-bhasate',
   linkedinLabel: 'linkedin.com/in/sagar-017-bhasate',
   github: 'https://github.com/Sagar-017',
-  resume: '/resume.pdf',
+  resume: `${import.meta.env.BASE_URL}resume.pdf`,
   summary:
     'Senior QA engineer with 8 years across game certification and enterprise conversational AI (3+ years on OpenAI-powered systems), who moved from running test cycles to building the tools that shorten them.',
   focus: [
     { title: 'Testing non-deterministic AI', text: 'OpenAI-based and agentic bots: guardrails, fallback, escalation, multi-turn flows and trace reviews.' },
     { title: 'Tools that shorten test cycles', text: 'Repeated QA work turned into Python and AI-assisted automation the whole team uses.' },
-    { title: 'Python-first', text: 'Playwright (Python) and pytest, built quickly with Cursor and Claude.' },
+    { title: 'Python-first', text: 'Playwright and pytest, built quickly with Cursor and Claude.' },
   ],
   facts: [
     { value: '8 yrs', label: 'in QA' },
@@ -96,7 +96,22 @@ export const experience = [
   },
 ];
 
-export const projects = [
+export interface Project {
+  name: string;
+  tags: string[];
+  problem?: string;
+  built?: string;
+  result?: string;
+  /** One-line card description (used instead of problem/built/result). */
+  short?: string;
+  /** Longer write-up, shown when the card is expanded. */
+  description?: string;
+  highlights?: string[];
+  /** Optional live link. */
+  link?: { label: string; url: string };
+}
+
+export const projects: Project[] = [
   {
     name: 'Regression autopilot',
     tags: ['Python', 'Playwright', 'Cursor', 'Claude'],
@@ -125,6 +140,22 @@ export const projects = [
     built: 'A Python script that loads account profiles from an Excel sheet.',
     result: 'About 4 minutes for 8 consoles.',
   },
+  {
+    name: 'God Like Home Setup: a home server built from scratch',
+    tags: ['Raspberry Pi', 'Linux', 'Docker', 'Caddy', 'Tailscale', 'SSH', 'Git', 'GitHub', 'React', 'Vite', 'TypeScript'],
+    short: 'Built a headless Raspberry Pi 4 server that hosts this portfolio over HTTPS at no hosting cost.',
+    description:
+      'I turned a Raspberry Pi 4 (4 GB) into a small production-style server. It runs Raspberry Pi OS Lite (64-bit, Debian based) with no screen or keyboard, managed over SSH, with a firewall (UFW) and automatic security updates. Docker Compose runs the Caddy web server, configured to restart automatically after reboots and power cuts. The Vite + React + TypeScript site is built on the Pi inside a Node container from my GitHub repository, using an update script that pulls, builds and publishes. The site is published over HTTPS with Tailscale Funnel, so no router ports are opened and my home IP address stays private. I verified reboot recovery and access from a phone on mobile data.',
+    highlights: [
+      'Headless Raspberry Pi 4 server, administered over SSH',
+      'Docker Compose and Caddy, with automatic restart after reboots and power cuts',
+      'Site built from GitHub source on the Pi, updated with one script',
+      'Public HTTPS through Tailscale Funnel, with no open router ports',
+      'Zero hosting cost beyond the hardware',
+    ],
+    // PLACEHOLDER: add a link if you want one on the card, e.g.
+    // link: { label: 'Setup notes on GitHub', url: 'https://github.com/Sagar-017/<repo-name>' },
+  },
 ];
 
 export const githubProject = { label: 'Playwright framework on GitHub', url: 'https://github.com/Sagar-017/playwright-saucedemo-framework' };
@@ -140,7 +171,7 @@ export const achievements = [
 ];
 
 export const skills = [
-  { title: 'Python and automation', items: [['Python', 'working knowledge'], ['Playwright (Python)', ''], ['pytest', 'basic'], ['TypeScript', 'basic exposure'], ['Java', 'basic exposure'], ['Selenium', 'basic exposure']] },
+  { title: 'Python and automation', items: [['Python', 'working knowledge'], ['Playwright', ''], ['pytest', 'basic'], ['TypeScript', 'basic exposure'], ['Java', 'basic exposure'], ['Selenium', 'basic exposure']] },
   { title: 'AI testing', items: [['Prompt validation', ''], ['Hallucination analysis', ''], ['Response-quality verification', ''], ['Phoenix trace review', '']] },
   { title: 'Test design', items: [['Functional', ''], ['Negative', ''], ['Boundary', ''], ['Regression', ''], ['Exploratory', ''], ['Test planning', '']] },
   { title: 'Tools', items: [['TestRail', ''], ['Jira', ''], ['Git', ''], ['SQL', 'basic'], ['Postman', 'basic']] },
@@ -159,11 +190,11 @@ export const answers: Record<SectionId, string> = {
   experience:
     'Two chapters! Ubisoft India (2018–2021), where he took Riders Republic through Sony certification with zero failed submissions. Then Yardi Software (2022–now), testing OpenAI-powered Chat IQ and agentic flows.',
   projects:
-    'He built a Python Playwright tool that automates 45 of 120 regression cases, an MCP + Cursor workflow that turns issues into test cases, and a Copilot agent that writes findings up in 5 minutes instead of 30.',
+    'He built a Python Playwright tool that automates 45 of 120 regression cases, an MCP + Cursor workflow that turns issues into test cases, and a Copilot agent that writes findings up in 5 minutes instead of 30. He even built the Raspberry Pi home server I live on! 🏠',
   achievements:
     'Headline number: the monthly regression went from 3+ days to 1.5–2. That’s 33–50% faster. There are more numbers in the file.',
   skills:
-    'Python-first: Playwright (Python) and pytest. Plus AI testing: prompt validation, hallucination analysis, response-quality checks. TestRail, Jira, Git, SQL and Postman in the toolbox too.',
+    'Python-first: Playwright and pytest. Plus AI testing: prompt validation, hallucination analysis, response-quality checks. TestRail, Jira, Git, SQL and Postman in the toolbox too.',
   education: 'B.E. in Computer Engineering from Savitribai Phule Pune University, 2014 to 2018.',
   resume: 'One page, all signal. Open the file to read it or download the PDF.',
   contact: 'LinkedIn or email are the best ways to reach him. Opening the contact file… I’m already blushing.',
@@ -195,7 +226,7 @@ export function detectIntent(text: string): SectionId | null {
   if (/resume|cv\b|download|pdf/.test(q)) return 'resume';
   if (/education|college|university|degree|study|studied|graduat/.test(q)) return 'education';
   if (/achievement|result|impact|metric|number|award|win/.test(q)) return 'achievements';
-  if (/project|github|tool|built|build|mcp|copilot|cursor|made/.test(q)) return 'projects';
+  if (/project|github|tool|built|build|mcp|copilot|cursor|made|raspberry|server|hosting|docker|home setup/.test(q)) return 'projects';
   if (/experience|career|work|ubisoft|yardi|company|job|chat ?iq|rasa|role/.test(q)) return 'experience';
   if (/skill|tech|stack|playwright|selenium|python|pytest|java|typescript|api|automation|ai testing|llm|prompt/.test(q)) return 'skills';
   if (/about|who are you|who is|sagar|introduce|yourself|summary/.test(q)) return 'about';

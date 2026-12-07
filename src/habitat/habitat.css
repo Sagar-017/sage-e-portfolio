@@ -1,0 +1,114 @@
+/* ================= SAGE-E's habitat (fixed backdrop behind every page) ================= */
+.habitat {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+  /* sky (top → horizon) */
+  --sky1: #070b16; --sky2: #141a2c; --sky3: #241e22;
+  /* landscape */
+  --hill-far: #2b3b33; --hill-mid: #2f4a33; --ground: #26331f;
+  --leaf-a: #5f9a4a; --leaf-b: #4f8a3e; --leaf-c: #86b85a; --grass: #4f7d3a; --flower: #f2c6d8;
+  --trunk: #3a2a1d; --scrap: #4a3426;
+  --land-filter: none;
+  --sway: calc(4.5s / max(var(--wind, .6), .3));
+}
+
+/* ---- time of day ---- */
+.ph-night     { --sky1: #05070f; --sky2: #0e1426; --sky3: #1d1b26; --land-filter: brightness(.42) saturate(.55) hue-rotate(-8deg); }
+.ph-dawn      { --sky1: #1c2340; --sky2: #6b4a5e; --sky3: #d9895a; --land-filter: brightness(.7) saturate(.85); }
+.ph-morning   { --sky1: #2b5878; --sky2: #6f97a8; --sky3: #cdb88e; --land-filter: brightness(.85); }
+.ph-noon      { --sky1: #2f6e9a; --sky2: #79a9c4; --sky3: #c9d4c6; --land-filter: brightness(.9); }
+.ph-afternoon { --sky1: #2e5c7d; --sky2: #8aa1a6; --sky3: #d6b27f; --land-filter: brightness(.85) sepia(.1); }
+.ph-dusk      { --sky1: #1d1f3d; --sky2: #7a3f4f; --sky3: #e0794a; --land-filter: brightness(.62) saturate(.9); }
+
+/* ---- seasons ---- */
+.se-summer  { --hill-far: #3b3a2a; --hill-mid: #4a4a2a; --ground: #3a3420; --leaf-a: #7a8f3a; --leaf-b: #6a7f32; --leaf-c: #a3a24a; --grass: #8a8a3e; }
+.se-monsoon { --hill-far: #1f3a2e; --hill-mid: #24472f; --ground: #1d3322; --leaf-a: #2f7a3e; --leaf-b: #276a34; --leaf-c: #4f9a4a; --grass: #3d8a42; }
+.se-autumn  { --hill-far: #3a2c22; --hill-mid: #4a3222; --ground: #33261a; --leaf-a: #c0612b; --leaf-b: #a8402a; --leaf-c: #e0a03a; --grass: #8a6a35; }
+.se-winter  { --hill-far: #2c3340; --hill-mid: #36404c; --ground: #2c3238; --leaf-a: #5d6b66; --leaf-b: #4f5c58; --leaf-c: #6f7d76; --grass: #6b7570; }
+
+.hb-sky { position: absolute; inset: 0; background: linear-gradient(180deg, var(--sky1) 0%, var(--sky2) 55%, var(--sky3) 100%); transition: background 2s; }
+.we-cloudy .hb-sky, .we-fog .hb-sky { filter: saturate(.45) brightness(.78); }
+.we-rain .hb-sky  { filter: saturate(.35) brightness(.6); }
+.we-storm .hb-sky { filter: saturate(.3) brightness(.42); }
+.we-snow .hb-sky  { filter: saturate(.35) brightness(.85); }
+
+/* ---- sun & moon ---- */
+.hb-sun { position: absolute; width: 86px; height: 86px; margin: -43px 0 0 -43px; border-radius: 50%;
+  background: radial-gradient(circle, #fff6d8 0%, #ffd98a 38%, #ffb35c 60%, transparent 72%);
+  box-shadow: 0 0 120px 50px #ffbf6a40; transition: left 60s linear, top 60s linear; }
+.ph-dawn .hb-sun, .ph-dusk .hb-sun { background: radial-gradient(circle, #fff0c8 0%, #ff9a50 45%, #e2603a 62%, transparent 72%); box-shadow: 0 0 140px 60px #ff7a3a40; }
+.is-hot .hb-sun { width: 110px; height: 110px; margin: -55px 0 0 -55px; box-shadow: 0 0 180px 90px #ffb04a55; animation: sun-throb 3s ease-in-out infinite; }
+.we-cloudy .hb-sun, .we-fog .hb-sun { opacity: .45; filter: blur(6px); }
+.we-rain .hb-sun, .we-storm .hb-sun, .we-snow .hb-sun { opacity: .12; filter: blur(10px); }
+
+.hb-moon { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; filter: drop-shadow(0 0 18px #f6eccb88); transition: left 60s linear, top 60s linear; }
+.hb-moon-svg { width: 100%; height: 100%; display: block; }
+.moon-dark { fill: #2a2d3a; opacity: .55; }
+.moon-lit { fill: #f3ead0; }
+.moon-crater { fill: #000; opacity: .08; }
+.we-rain .hb-moon, .we-storm .hb-moon { opacity: .2 !important; filter: blur(4px); }
+.we-cloudy .hb-moon { filter: blur(1.5px) drop-shadow(0 0 10px #f6eccb55); }
+
+/* ---- clouds ---- */
+.hb-clouds i { position: absolute; display: block; height: 70px; border-radius: 50%; background: #f4efe6; filter: blur(18px); opacity: .1; animation: cloud-drift linear infinite; }
+.hb-clouds i:nth-child(1) { top: 6%;  width: 340px; animation-duration: 150s; animation-delay: -20s; }
+.hb-clouds i:nth-child(2) { top: 14%; width: 240px; animation-duration: 190s; animation-delay: -90s; }
+.hb-clouds i:nth-child(3) { top: 24%; width: 420px; animation-duration: 170s; animation-delay: -140s; }
+.hb-clouds i:nth-child(4) { top: 10%; width: 300px; animation-duration: 210s; animation-delay: -60s; }
+.hb-clouds i:nth-child(5) { top: 30%; width: 260px; animation-duration: 160s; animation-delay: -120s; }
+.hb-clouds i:nth-child(6) { top: 4%;  width: 380px; animation-duration: 230s; animation-delay: -180s; }
+.hb-clouds i:nth-child(7) { top: 19%; width: 200px; animation-duration: 140s; animation-delay: -40s; }
+.ph-night .hb-clouds i { background: #8b93a8; opacity: .07; }
+.we-cloudy .hb-clouds i, .we-fog .hb-clouds i { opacity: .22; }
+.we-rain .hb-clouds i, .we-snow .hb-clouds i { opacity: .3; background: #9aa0a8; height: 110px; }
+.we-storm .hb-clouds i { opacity: .4; background: #5d6270; height: 130px; }
+.we-clear .hb-clouds i:nth-child(n+4) { display: none; }
+
+.hb-fog { position: absolute; inset: 40% 0 0; background: linear-gradient(180deg, transparent, #d8d6cf33 50%, #d8d6cf22); opacity: 0; transition: opacity 2s; }
+.we-fog .hb-fog { opacity: 1; }
+
+/* ---- landscape ---- */
+.hb-land { position: absolute; left: 0; bottom: 0; width: 100%; height: min(34vh, 300px); filter: var(--land-filter); transition: filter 2s; }
+.hill-far { fill: var(--hill-far); }
+.hill-mid { fill: var(--hill-mid); }
+.ground { fill: var(--ground); }
+.snowcap, .tree-snow { fill: #eef2f5; opacity: 0; transition: opacity 2s; }
+.is-cold .snowcap { opacity: .7; }
+.we-snow .tree-snow { opacity: .85; }
+.trunk { fill: var(--trunk); stroke: var(--trunk); stroke-width: 3; stroke-linecap: round; }
+.leaf-a { fill: var(--leaf-a); } .leaf-b { fill: var(--leaf-b); } .leaf-c { fill: var(--leaf-c); }
+.se-winter .canopy { opacity: .55; }
+.tree { transform-box: fill-box; }
+.tree .canopy { transform-box: fill-box; transform-origin: 50% 100%; animation: tree-sway var(--sway) ease-in-out infinite alternate; animation-delay: var(--d, 0s); }
+.scrap rect, .scrap path { fill: var(--scrap); opacity: .9; }
+.scrap-wheel { fill: none; stroke: var(--scrap); stroke-width: 6; }
+.grass path { fill: var(--grass); }
+.grass { transform-box: fill-box; transform-origin: 50% 100%; animation: grass-sway var(--sway) ease-in-out infinite alternate; }
+.grass-1 { animation-delay: -1.2s; filter: brightness(1.12); }
+.grass-2 { animation-delay: -2.4s; filter: brightness(.88); }
+.flowers circle { fill: var(--flower); opacity: 0; }
+.se-spring .flowers circle { opacity: .9; }
+.se-monsoon .flowers circle { opacity: .6; fill: #f6e27a; }
+
+/* ---- effects ---- */
+.hb-fx { position: absolute; inset: 0; width: 100%; height: 100%; }
+.hb-haze { position: absolute; inset: 0; opacity: 0; pointer-events: none;
+  background: radial-gradient(ellipse 80% 50% at 50% 100%, #ffae5a26, transparent 70%), linear-gradient(180deg, #ffcf7a12, transparent 40%); }
+.is-hot .hb-haze { opacity: 1; animation: haze 5s ease-in-out infinite alternate; }
+.hb-flash { position: absolute; inset: 0; background: #e8ecff; opacity: 0; }
+.hb-flash.is-on { animation: bolt .9s ease-out; }
+/* keeps the dark UI readable on top of a daytime sky */
+.hb-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, #0c0b09a6 0%, #0c0b0966 35%, #0c0b0955 70%, #0c0b0999 100%); }
+.ph-night .hb-scrim { background: linear-gradient(180deg, #0c0b0955, #0c0b0933 40%, #0c0b0977); }
+
+.is-still .hb-clouds i, .is-still .grass, .is-still .tree .canopy, .is-still .hb-sun { animation: none; }
+
+@keyframes cloud-drift { from { transform: translateX(-30vw); } to { transform: translateX(130vw); } }
+@keyframes grass-sway { from { transform: skewX(calc(var(--wind, .6) * -5deg)); } to { transform: skewX(calc(var(--wind, .6) * 7deg)); } }
+@keyframes tree-sway { from { transform: rotate(calc(var(--wind, .6) * -1.5deg)); } to { transform: rotate(calc(var(--wind, .6) * 2.2deg)); } }
+@keyframes sun-throb { 50% { box-shadow: 0 0 200px 110px #ffb04a66; } }
+@keyframes haze { from { filter: blur(0); transform: translateY(0); } to { filter: blur(2px); transform: translateY(-6px); } }
+@keyframes bolt { 0% { opacity: 0; } 6% { opacity: .55; } 12% { opacity: .05; } 18% { opacity: .4; } 100% { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hb-clouds i, .grass, .tree .canopy, .hb-sun, .hb-haze { animation: none !important; }
+}

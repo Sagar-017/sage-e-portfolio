@@ -6,6 +6,7 @@ import {
 import { SageBot, type BotAction, type BotMood, type SageBotHandle } from './bot/SageBot';
 import SectionPage from './pages/SectionPage';
 import { sfx } from './bot/sound';
+import Habitat, { skyLabel, useHabitat } from './habitat/Habitat';
 import { answers, detectIntent, jokes, profile, sectionById, sections, type SectionId } from './content';
 
 type Msg = { id: number; role: 'sage' | 'visitor'; text: string; open?: SectionId; invite?: boolean; chips?: string[] };
@@ -16,7 +17,7 @@ const NAV_ICONS: Record<SectionId, typeof UserRound> = {
   skills: Wrench, education: GraduationCap, resume: FileText, contact: MessageCircle,
 };
 const STARTERS = ['Who is Sagar?', 'Show me the numbers', 'What did he build?', 'Make SAGE-E dance 🕺', 'Tell me a QA joke'];
-const WELCOME = 'Hi! I’m SAGE-E, Sagar’s slightly rusty career assistant. 👋 Ask me anything about him, or pick a file. Psst… you can poke me, or even pick me up.';
+const WELCOME = 'Hi! I’m SAGE-E, a virtual bot and Sagar’s slightly rusty career assistant. 👋 Ask me anything about him, or pick a file. Psst… you can poke me, or even pick me up.';
 
 let nextId = 1;
 const msg = (m: Omit<Msg, 'id'>): Msg => ({ ...m, id: nextId++ });
@@ -30,7 +31,7 @@ function makeReply(text: string): Reply {
   if (/\b(spin|flip|twirl)\b/.test(q)) return { text: 'Wheeee! 🌀 Don’t tell anyone I get motion sick.', action: 'spin' };
   if (/\b(jump|hop)\b/.test(q)) return { text: 'Boing! My springs are older than some frameworks.', action: 'hop' };
   if (/thank|awesome|cool|nice|love|great|amazing/.test(q)) return { text: 'Aww, my circuits are blushing. 🥹', action: 'celebrate' };
-  if (/who are you|what are you|your name/.test(q)) return { text: 'I’m SAGE-E: Sagar’s portfolio guide, file fetcher and part-time dancer. Mostly rust, entirely enthusiastic.', action: 'wave' };
+  if (/who are you|what are you|your name/.test(q)) return { text: 'I’m SAGE-E, a virtual bot! Sagar’s portfolio guide, file fetcher and part-time dancer. Mostly rust, entirely enthusiastic.', action: 'wave' };
   const id = detectIntent(text);
   if (id) return { text: answers[id], action: 'present', open: id };
   return {
@@ -45,6 +46,7 @@ export default function App() {
   const soundBtnRef = useRef<HTMLButtonElement>(null);
   const chatRef = useRef<HTMLElement>(null);
   const muted = useSyncExternalStore(sfx.subscribe, sfx.getMuted);
+  const world = useHabitat();
   const toggleSound = () => {
     sfx.setMuted(!muted);
     if (muted) sfx.voice('happy', true);
@@ -196,6 +198,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <Habitat reducedMotion={reducedMotion} />
       <aside className={`sidebar ${mobileNav ? 'is-open' : ''}`}>
         <div className="brand">
           <div className="brand-mark">S</div>
@@ -225,6 +228,7 @@ export default function App() {
         <header className="topbar">
           <button className="icon-btn only-mobile" onClick={() => setMobileNav(true)} aria-label="Open menu"><Menu size={18} /></button>
           <div className="crumbs"><span>PORTFOLIO</span><span className="slash">/</span><strong>{page && !page.closing ? sectionById(page.id).label.toUpperCase() : 'ASK SAGE-E'}</strong></div>
+          <span className="sky-chip" title="SAGE-E’s sky follows your local time and weather">{skyLabel(world)}</span>
           <button
             ref={soundBtnRef}
             className={`top-sound ${muted ? 'is-muted' : ''}`}

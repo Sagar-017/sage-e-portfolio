@@ -1,7 +1,8 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent as RPointerEvent } from 'react';
 import './sagebot.css';
 import { createSageModel, type SageModel } from './sageModel3d';
 import { sfx, type VoiceKind } from './sound';
+import { habitat } from '../habitat/sky';
 
 /**
  * SAGE-E: a procedurally built three.js robot (see sageModel3d.ts) with a tiny skeleton
@@ -17,7 +18,7 @@ export type BotMood = 'idle' | 'listening' | 'thinking' | 'talking' | 'happy' | 
 export type BotAction =
   | 'wave' | 'dance' | 'hop' | 'spin' | 'nod' | 'shake' | 'lookAround'
   | 'celebrate' | 'dizzy' | 'present' | 'giggle' | 'stretch'
-  | 'startle' | 'yawn' | 'dodge';
+  | 'startle' | 'yawn' | 'dodge' | 'drink' | 'shiver';
 
 export interface SageBotHandle {
   play(action: BotAction): void;
@@ -47,7 +48,7 @@ interface Props {
 const DUR: Record<BotAction, number> = {
   wave: 1700, dance: 3400, hop: 700, spin: 1100, nod: 900, shake: 900, lookAround: 2600,
   celebrate: 2200, dizzy: 2400, present: 1400, giggle: 900, stretch: 1900,
-  startle: 1000, yawn: 2400, dodge: 650,
+  startle: 1000, yawn: 2400, dodge: 650, drink: 2600, shiver: 1400,
 };
 const IDLE_TRICKS: BotAction[] = ['wave', 'dance', 'hop', 'lookAround', 'spin', 'giggle', 'stretch', 'nod'];
 const POKE_REACTIONS: BotAction[] = ['giggle', 'hop', 'spin', 'wave', 'dance', 'celebrate'];
@@ -67,11 +68,17 @@ const DODGE_LINES = ['Nope! Can’t catch me! 😜', 'Too slow! 😆', 'Hey! Per
 const RUN_LINES = ['That’s it. I’m out. Bye! 😤', 'Nope. Nope nope nope. Bye! 😤', 'I’m telling Sagar! Bye! 😤'];
 const BACK_LINES = ['…Fine. I forgive you. This time. 😒', 'I’m back. I forgive you… this time.', 'Okay, I missed you. Don’t do it again. 😒'];
 const CLIMB_LINES = ['Time for some parkour! 🧗', 'Going on an adventure!', 'Watch this!'];
-const SLIP_LINES = ['Uh oh…', 'Wait wait wait—', 'Hmm, slippery…'];
-const CRASH_LINES = ['Oof! 💥 I meant to do that.', 'Ow. Nailed it… mostly.', 'Rust 1, SAGE-E 0.'];
+const SLIP_LINES = ['Whoops! 😄', 'Uh oh… here we go!', 'Slippery! Wheee—'];
+const CRASH_LINES = ['I’m okay! 😄 That was actually fun!', 'Wheee! Let’s do that again! 😆', 'Bounced right back! 💪 Robots don’t quit.', 'Ta-da! Totally meant to do that. 😁'];
 const TOP_LINES = ['Made it! 💪', 'And he sticks the landing!', 'Ta-da! 🎉'];
 const NAG_LINES = ['Psst! Click this! I wanna make noises! 🔊', 'Unmute me! I have SO much to say! 🔊', 'Click it! Pleeease? 🔊'];
 const YAY_LINES = ['Yay! Can you hear me now? 🎶', 'Beep boop! Sound ON! 🎉'];
+const SIT_LINES = ['Nice view from up here 🌄', 'Just gonna sit on the edge for a bit…', 'Ahh, a little break. 😌'];
+const WEATHER_LINES = {
+  rain: ['It’s raining! Good thing I have my raincoat ☔', 'Rain day! My rust loves it. Not. 🌧'],
+  winter: ['Brrr! ❄️ Glad I wore my muffler.', 'Chilly out! Beanie: on. 🧣'],
+  hot: ['Hot hot hot! 🥵 Need water…', 'Phew, it’s sunny! Staying hydrated 💧'],
+};
 const FAST_LINES = ['Whoa, slow down! My heart rate! 💓', 'Easy there, speedy! 😵', 'Zoom zoom! My pulse can’t keep up!'];
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -102,6 +109,7 @@ interface Pose {
 type Mode =
   | { kind: 'away'; step: 'run' | 'gone' | 'back'; t0: number; side: number }
   | { kind: 'climb'; step: 'approach' | 'over' | 'down' | 'wave' | 'slip' | 'fall' | 'crash' | 'up' | 'overback'; t0: number; side: number; depth: number; floor: number; fromX: number; v: number; crashed: boolean }
+  | { kind: 'sit'; step: 'approach' | 'hop' | 'sit' | 'up'; t0: number; side: number; fromX: number; until: number }
   | { kind: 'hang'; step: 'crouch' | 'leap' | 'hang' | 'drop'; t0: number; k: number; fromOx: number; fromOy: number; nagAt: number; happy: boolean };
 
 /** Hands height above the bottom of the hit box with arms straight up, in model units. */
@@ -166,7 +174,8 @@ export const SageBot = forwardRef<SageBotHandle, Props>(function SageBot(
     if (name === 'hop') sfx.boing();
     else if (name === 'giggle') sfx.voice('giggle');
     else if (name === 'dizzy') sfx.voice('sad');
-    else if (name !== 'nod' && name !== 'lookAround' && name !== 'yawn') sfx.whir(Math.min(0.7, DUR[name] / 2000));
+    else if (name === 'drink') { sfx.whir(0.5); window.setTimeout(() => sfx.gulp(), 700); modelRef.current?.showFlash('drink', 2200); }
+    else if (name !== 'nod' && name !== 'lookAround' && name !== 'yawn' && name !== 'shiver') sfx.whir(Math.min(0.7, DUR[name] / 2000));
   };
   const wake = () => {
     const s = st.current;
@@ -248,6 +257,21 @@ export const SageBot = forwardRef<SageBotHandle, Props>(function SageBot(
 
   useEffect(() => { modelRef.current?.setMood(sleeping ? 'sleep' : mood); }, [mood, sleeping]);
 
+  // Dress for the weather (and mention it once on the home ledge).
+  const world = useSyncExternalStore(habitat.subscribe, habitat.get);
+  const outfitKey = `${world.cold}-${world.wet}-${world.hot}`;
+  useEffect(() => {
+    modelRef.current?.setOutfit({ winter: world.cold, rain: world.wet, hot: world.hot });
+    if (!roam) return;
+    const kind = world.wet ? 'rain' : world.cold ? 'winter' : world.hot ? 'hot' : null;
+    if (!kind) return;
+    const tm = window.setTimeout(() => say(pick(WEATHER_LINES[kind]), 3200), 6000);
+    return () => window.clearTimeout(tm);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [outfitKey, roam]);
+  const worldRef = useRef(world);
+  worldRef.current = world;
+
   // ---- adventures ------------------------------------------------------------
   const geometry = () => {
     const stage = stageRef.current!, bot = botRef.current!;
@@ -285,6 +309,14 @@ export const SageBot = forwardRef<SageBotHandle, Props>(function SageBot(
     s.targetX = side * s.range;
     s.speed = 90;
     say(pick(CLIMB_LINES), 2200, 'happy');
+  };
+
+  const startSit = () => {
+    const s = st.current;
+    const side = Math.random() < 0.5 ? -1 : 1;
+    s.mode = { kind: 'sit', step: 'approach', t0: performance.now(), side, fromX: 0, until: 0 };
+    s.targetX = side * s.range;
+    s.speed = 80;
   };
 
   const startHang = () => {
@@ -333,13 +365,16 @@ export const SageBot = forwardRef<SageBotHandle, Props>(function SageBot(
         } else if (roam && now > s.nextAdventure && canClimb()) {
           s.nextAdventure = now + 60000 + Math.random() * 50000;
           startClimb();
-        } else if (roam && Math.random() < 0.4) s.targetX = (Math.random() * 2 - 1) * s.range;
+        } else if (roam && Math.random() < 0.15) startSit();
+        else if (worldRef.current.hot && Math.random() < 0.35) { play('drink'); }
+        else if (worldRef.current.cold && Math.random() < 0.3) { play('shiver'); say('Brrr… ❄️', 1600, 'sad'); }
+        else if (roam && Math.random() < 0.4) s.targetX = (Math.random() * 2 - 1) * s.range;
         else play(pick(IDLE_TRICKS));
       }
 
       // Walking.
       const dist = s.targetX - s.x;
-      const mayWalk = roam && !s.held && !s.asleep && (!s.mode || s.mode.kind === 'away' || (s.mode.kind === 'climb' && s.mode.step === 'approach'));
+      const mayWalk = roam && !s.held && !s.asleep && (!s.mode || s.mode.kind === 'away' || (s.mode.kind === 'climb' && s.mode.step === 'approach') || (s.mode.kind === 'sit' && s.mode.step === 'approach'));
       const walking = mayWalk && Math.abs(dist) > 2 && (!s.action || s.action.name === 'lookAround' || s.action.name === 'dodge');
       if (walking) {
         s.dir = Math.sign(dist);
@@ -460,6 +495,15 @@ export const SageBot = forwardRef<SageBotHandle, Props>(function SageBot(
               P.eye = lerp(0.5, 0.2, y2); P.smile = 0; P.browY += 2 * y2;
               P.body += Math.sin(p * Math.PI * 2) * 3; break;
             }
+            case 'drink': { // lift the bottle, tip head back, gulp
+              const up = env(p, 0.25);
+              P.armR = lerp(P.armR, 128, up); P.hy -= 4 * up; P.head -= 10 * up;
+              P.eye = lerp(P.eye, 0.25, up); P.smile = lerp(P.smile, 0.9, up);
+              P.sy *= 1 + Math.sin(p * Math.PI * 6) * 0.012 * up; break;
+            }
+            case 'shiver':
+              P.body += Math.sin(t * 60) * 2.5 * e; P.hx += Math.sin(t * 55) * 1.5 * e;
+              P.armL = lerp(P.armL, 35, e); P.armR = lerp(P.armR, 35, e); P.smile = lerp(P.smile, 0.1, e); P.browL = -6 * e; P.browR = 6 * e; break;
             case 'dodge':
               P.body += s.dodgeDir * 16 * e; P.hy += 6 * e; P.head += s.dodgeDir * 8 * e;
               P.armL = lerp(P.armL, 60, e); P.armR = lerp(P.armR, 60, e);
@@ -533,7 +577,7 @@ export const SageBot = forwardRef<SageBotHandle, Props>(function SageBot(
               break;
             case 'slip':
               yawTarget = faceWall;
-              P.armL = P.armR = 150; P.body = Math.sin(t * 40) * 3; P.eye = 1.25; P.smile = 0;
+              P.armL = P.armR = 150; P.body = Math.sin(t * 40) * 3; P.eye = 1.2; P.smile = 0.7;
               if (q > 0.9) { setStep('fall'); md.v = 0; }
               break;
             case 'fall':
@@ -541,18 +585,19 @@ export const SageBot = forwardRef<SageBotHandle, Props>(function SageBot(
               md.v += 1500 * dt;
               s.oy = Math.min(md.floor, s.oy + md.v * dt);
               P.armL = 150 + Math.sin(t * 26) * 30; P.armR = 150 - Math.sin(t * 26) * 30;
-              P.legL = Math.sin(t * 22) * 25; P.legR = -P.legL; P.eye = 1.3; P.smile = 0; P.browY = -6;
+              P.legL = Math.sin(t * 22) * 25; P.legR = -P.legL; P.eye = 1.15; P.smile = 1.1; P.browY = -6;
               if (s.oy >= md.floor) {
                 setStep('crash'); md.crashed = true;
                 sfx.thud();
-                say(pick(CRASH_LINES), 2600, 'sad');
-                s.action = { name: 'dizzy', start: now, dur: DUR.dizzy };
+                say(pick(CRASH_LINES), 2800, 'happy');
+                window.setTimeout(() => play('giggle'), 500);
               }
               break;
             case 'crash': {
               yawTarget = 0;
               const sq = Math.sin(clamp(q / 0.35, 0, 1) * Math.PI) * (1 - clamp(q / 0.35, 0, 1));
               P.sy *= 1 - 0.25 * sq; P.sx *= 1 + 0.18 * sq;
+              P.smile = 1.1; P.armL = P.armR = lerp(P.armL, 120, clamp(q / 0.6, 0, 1)); // arms up: "I'm okay!"
               if (q > 2.4) setStep('up');
               break;
             }
@@ -575,6 +620,40 @@ export const SageBot = forwardRef<SageBotHandle, Props>(function SageBot(
                 play('celebrate');
                 say(pick(TOP_LINES), 2400, 'happy');
               }
+              break;
+            }
+          }
+        } else if (md.kind === 'sit') {
+          // Sits on the chat box's top corner, facing out, legs dangling over the side.
+          const edgeX = md.side * (g.stageW / 2 - 22 * g.u);
+          switch (md.step) {
+            case 'approach':
+              if (Math.abs(s.targetX - s.x) < 3) { md.step = 'hop'; md.t0 = now; md.fromX = s.x; sfx.boing(); }
+              break;
+            case 'hop': {
+              const e = clamp(q / 0.6, 0, 1);
+              s.x = lerp(md.fromX, edgeX, ease(e));
+              P.y = -Math.sin(e * Math.PI) * 30 + e * 24;
+              yawTarget = md.side * 1.25;
+              P.legL = P.legR = -70 * e;
+              if (e >= 1) { md.step = 'sit'; md.t0 = now; md.until = now + 6500 + Math.random() * 4000; say(pick(SIT_LINES), 2800, 'happy'); }
+              break;
+            }
+            case 'sit': {
+              yawTarget = md.side * 1.25 + Math.sin(t * 0.5) * 0.15;
+              P.y = 24; P.body = -md.side * 3;
+              P.legL = -78 + Math.sin(t * 4) * 16; P.legR = -78 - Math.sin(t * 4) * 16; // happy little kicks
+              P.armL = 18; P.armR = 18; P.smile = Math.max(P.smile, 0.7);
+              if (now > md.until) { md.step = 'up'; md.t0 = now; md.fromX = s.x; }
+              break;
+            }
+            case 'up': {
+              const e = clamp(q / 0.6, 0, 1);
+              const to = md.side * s.range;
+              s.x = lerp(md.fromX, to, ease(e));
+              P.y = 24 * (1 - e) - Math.sin(e * Math.PI) * 26;
+              P.legL = P.legR = -78 * (1 - e);
+              if (e >= 1) { s.mode = null; s.targetX = s.x; s.speed = 70; s.drop = { start: now, from: 0 }; sfx.step(); }
               break;
             }
           }

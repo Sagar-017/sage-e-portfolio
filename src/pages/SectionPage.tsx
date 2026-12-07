@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type MouseEvent } from 'react';
-import { ArrowLeft, ArrowRight, Download, ExternalLink, Github, Linkedin, Mail, MapPin } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bot, Brain, ClipboardCheck, Cpu, Download, ExternalLink, FileText, Github, Linkedin, Mail, MapPin, Wrench } from 'lucide-react';
 import { SageBot, type SageBotHandle } from '../bot/SageBot';
 import {
   achievements, education, experience, githubProject, presentLines, profile, projects, sections, skills,
@@ -66,6 +66,8 @@ export default function SectionPage({ id, origin, closing, reducedMotion, onBack
   );
 }
 
+const SKILL_ICONS = [Wrench, Brain, ClipboardCheck, Cpu];
+
 const i = (n: number) => ({ '--i': n }) as CSSProperties;
 
 function Body({ id }: { id: SectionId }) {
@@ -124,18 +126,34 @@ function Body({ id }: { id: SectionId }) {
         <>
           <div className="cards">
             {projects.map((p, n) => (
-              <article key={p.name} className="project" style={i(n)}>
+              <article key={p.name} className={`project ${p.highlights ? 'is-wide' : ''}`} style={i(n)}>
+                <span className="blueprint-no" aria-hidden="true">BLUEPRINT #{String(n + 1).padStart(2, '0')}</span>
                 <div className="project-tags">{p.tags.map((t) => <span key={t}>{t}</span>)}</div>
                 <h3>{p.name}</h3>
-                <dl>
-                  <dt>Problem</dt><dd>{p.problem}</dd>
-                  <dt>Built</dt><dd>{p.built}</dd>
-                  <dt>Result</dt><dd className="project-result">{p.result}</dd>
-                </dl>
+                {p.short && <p className="project-short">{p.short}</p>}
+                {p.problem && (
+                  <dl>
+                    <dt>Problem</dt><dd>{p.problem}</dd>
+                    <dt>Built</dt><dd>{p.built}</dd>
+                    <dt>Result</dt><dd className="project-result">{p.result}</dd>
+                  </dl>
+                )}
+                {p.highlights && (
+                  <ul className="project-highlights">{p.highlights.map((h) => <li key={h}>{h}</li>)}</ul>
+                )}
+                {p.description && (
+                  <details className="project-more">
+                    <summary>Read the full build log</summary>
+                    <p>{p.description}</p>
+                  </details>
+                )}
+                {p.link && (
+                  <a className="project-link" href={p.link.url} target="_blank" rel="noreferrer">{p.link.label} <ExternalLink size={12} /></a>
+                )}
               </article>
             ))}
           </div>
-          <a className="link-card" style={i(5)} href={githubProject.url} target="_blank" rel="noreferrer">
+          <a className="link-card" style={i(projects.length + 1)} href={githubProject.url} target="_blank" rel="noreferrer">
             <Github size={17} /> {githubProject.label} <ExternalLink size={14} />
           </a>
         </>
@@ -154,21 +172,51 @@ function Body({ id }: { id: SectionId }) {
         </div>
       );
 
-    case 'skills':
+    case 'skills': {
+      const total = skills.reduce((n, g) => n + g.items.length, 0);
       return (
-        <div className="skill-groups">
-          {skills.map((g, n) => (
-            <section key={g.title} className="skill-group" style={i(n)}>
-              <h3>{g.title}</h3>
-              <div className="chips">
-                {g.items.map(([name, level]) => (
-                  <span key={name} className="chip">{name}{level && <em>{level}</em>}</span>
-                ))}
-              </div>
-            </section>
-          ))}
+        <div className="diag">
+          <div className="diag-head" style={i(0)}>
+            <Bot size={18} />
+            <span><b>SAGE-E DIAGNOSTICS</b> · scanning Sagar’s toolbox…</span>
+            <span className="diag-ok">{skills.length} modules · {total} parts · all systems nominal</span>
+          </div>
+          <div className="diag-core" style={i(1)}>
+            <span className="diag-core-label">CORE PROCESSORS</span>
+            <div className="diag-core-chips">
+              {['Python', 'Playwright', 'AI testing'].map((c) => <span key={c} className="core-chip"><Cpu size={15} />{c}</span>)}
+            </div>
+          </div>
+          <div className="modules">
+            {skills.map((g, n) => {
+              const Icon = SKILL_ICONS[n % SKILL_ICONS.length];
+              return (
+                <section key={g.title} className="module" style={i(n + 2)}>
+                  <div className="module-head">
+                    <span className="module-id">MOD-0{n + 1}</span>
+                    <Icon size={16} />
+                    <h3>{g.title}</h3>
+                  </div>
+                  <ul className="parts">
+                    {g.items.map(([name, level]) => (
+                      <li key={name} className={`part ${level ? 'is-learning' : 'is-core'}`}>
+                        <i className="led" aria-hidden="true" />
+                        <span className="part-name">{name}</span>
+                        {level && <em>{level}</em>}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
+          <p className="diag-legend" style={i(skills.length + 2)}>
+            <span><i className="led" /> daily driver</span>
+            <span className="is-learning"><i className="led" /> level as noted</span>
+          </p>
         </div>
       );
+    }
 
     case 'education':
       return (
@@ -188,6 +236,13 @@ function Body({ id }: { id: SectionId }) {
             <a className="btn-primary" href={profile.resume} download="Sagar_Bhasate_Resume.pdf"><Download size={16} /> Download PDF</a>
             <a className="btn-ghost" href={profile.resume} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Open in new tab</a>
           </div>
+          {/* Phones can't show a PDF inside a page, so they get a file-folder card instead. */}
+          <a className="resume-folder" style={i(1)} href={profile.resume} target="_blank" rel="noreferrer">
+            <span className="folder-tab">RESUME · 1 PAGE</span>
+            <FileText size={34} />
+            <span className="folder-text"><b>Sagar_Bhasate_Resume.pdf</b><small>Tap to open it in your PDF viewer</small></span>
+            <ExternalLink size={16} />
+          </a>
           <div className="resume-frame" style={i(1)}>
             <iframe src={`${profile.resume}#view=FitH&toolbar=0`} title="Sagar Bhasate resume" />
           </div>
