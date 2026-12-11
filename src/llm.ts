@@ -8,7 +8,7 @@ export const LLM_MODE = ((import.meta.env.VITE_LLM_MODE as string | undefined) ?
 export const LLM_TIMEOUT_MS = 185_000;
 
 export type GatewayStatus = 'ok' | 'refused' | 'busy' | 'timeout' | 'offline' | 'rate_limited' | 'error';
-export type GatewayResult = { status: GatewayStatus; answer?: string | null; section?: string | null };
+export type GatewayResult = { status: GatewayStatus; answer?: string | null; section?: string | null; source?: string | null };
 
 export async function askGateway(question: string, signal: AbortSignal): Promise<GatewayResult> {
   try {
@@ -33,3 +33,5 @@ export const TIMEOUT_TEXT =
 export const GUARDRAIL_TEXT =
   'That’s beyond my expertise, and you’re going out of my guardrails. 🚧 This refusal is intentional, not an AI glitch. Sagar is smart that way. I can help with his experience, projects, results, skills, education, contact details, and testing in general.';
 export const GUARDRAIL_CHIPS = ['What did he build?', 'Where has he worked?', 'What is regression testing?'];
+
+export const GENERAL_NOTE = '\n\n(A quick answer from my small AI brain, not from Sagar’s resume, so it could be wrong.)';

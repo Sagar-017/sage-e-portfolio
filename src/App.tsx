@@ -7,7 +7,7 @@ import { SageBot, type BotAction, type BotMood, type SageBotHandle } from './bot
 import SectionPage from './pages/SectionPage';
 import { sfx } from './bot/sound';
 import Habitat, { skyLabel, useHabitat } from './habitat/Habitat';
-import { askGateway, GUARDRAIL_CHIPS, GUARDRAIL_TEXT, LLM_MODE, LLM_TIMEOUT_MS, TIMEOUT_TEXT } from './llm';
+import { askGateway, GUARDRAIL_CHIPS, GENERAL_NOTE, GUARDRAIL_TEXT, LLM_MODE, LLM_TIMEOUT_MS, TIMEOUT_TEXT } from './llm';
 import { answers, detectIntent, jokes, profile, sectionById, sections, type SectionId } from './content';
 
 type Msg = { id: number; role: 'sage' | 'visitor'; text: string; open?: SectionId; invite?: boolean; chips?: string[] };
@@ -157,7 +157,7 @@ export default function App() {
     if (run !== llmRun.current) return; // user hit "New conversation" meanwhile
     if (res.status === 'ok' && res.answer) {
       const open = sections.find((x) => x.id === res.section)?.id;
-      deliver({ text: res.answer, action: 'present', open });
+      deliver({ text: res.source === 'general' ? res.answer + GENERAL_NOTE : res.answer, action: res.source === 'general' ? 'nod' : 'present', open });
     } else if (res.status === 'timeout') {
       deliver({ text: TIMEOUT_TEXT, action: 'shake' });
     } else if (res.status === 'busy') {
