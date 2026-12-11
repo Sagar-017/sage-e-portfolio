@@ -7,10 +7,11 @@ import { SageBot, type BotAction, type BotMood, type SageBotHandle } from './bot
 import SectionPage from './pages/SectionPage';
 import { sfx } from './bot/sound';
 import Habitat, { skyLabel, useHabitat } from './habitat/Habitat';
+import { askGateway, GUARDRAIL_CHIPS, GUARDRAIL_TEXT, LLM_MODE, LLM_TIMEOUT_MS, TIMEOUT_TEXT } from './llm';
 import { answers, detectIntent, jokes, profile, sectionById, sections, type SectionId } from './content';
 
 type Msg = { id: number; role: 'sage' | 'visitor'; text: string; open?: SectionId; invite?: boolean; chips?: string[] };
-type Reply = { text: string; action?: BotAction; open?: SectionId; chips?: string[] };
+type Reply = { text: string; action?: BotAction; open?: SectionId; chips?: string[]; kind?: 'script' | 'intent' | 'fallback' };
 
 const NAV_ICONS: Record<SectionId, typeof UserRound> = {
   about: UserRound, experience: Briefcase, projects: FolderOpen, achievements: Trophy,
@@ -24,19 +25,20 @@ const msg = (m: Omit<Msg, 'id'>): Msg => ({ ...m, id: nextId++ });
 
 function makeReply(text: string): Reply {
   const q = text.toLowerCase();
-  if (/\b(dance|boogie|groove|party|moves)\b/.test(q)) return { text: 'You asked for it! 💃 Beep-boop-bop… I call this one “The Regression Shuffle”.', action: 'dance' };
-  if (/^(hi|hey|hello|yo|hola|namaste|sup)\b/.test(q)) return { text: 'Hello hello! 👋 Want the short tour? Ask “Who is Sagar?” or open any file on the left.', action: 'wave' };
-  if (/joke|funny|laugh/.test(q)) return { text: jokes[Math.floor(Math.random() * jokes.length)], action: 'giggle' };
-  if (/\b(bug|defect|broken|crash)\b/.test(q)) return { text: 'A bug?! 🐞 Where?! …Relax. Catching those before you do is literally Sagar’s job.', action: 'shake' };
-  if (/\b(spin|flip|twirl)\b/.test(q)) return { text: 'Wheeee! 🌀 Don’t tell anyone I get motion sick.', action: 'spin' };
-  if (/\b(jump|hop)\b/.test(q)) return { text: 'Boing! My springs are older than some frameworks.', action: 'hop' };
-  if (/thank|awesome|cool|nice|love|great|amazing/.test(q)) return { text: 'Aww, my circuits are blushing. 🥹', action: 'celebrate' };
-  if (/who are you|what are you|your name/.test(q)) return { text: 'I’m SAGE-E, a virtual bot! Sagar’s portfolio guide, file fetcher and part-time dancer. Mostly rust, entirely enthusiastic.', action: 'wave' };
+  if (/\b(dance|boogie|groove|party|moves)\b/.test(q)) return { text: 'You asked for it! 💃 Beep-boop-bop… I call this one “The Regression Shuffle”.', action: 'dance', kind: 'script' };
+  if (/^(hi|hey|hello|yo|hola|namaste|sup)\b/.test(q)) return { text: 'Hello hello! 👋 Want the short tour? Ask “Who is Sagar?” or open any file on the left.', action: 'wave', kind: 'script' };
+  if (/joke|funny|laugh/.test(q)) return { text: jokes[Math.floor(Math.random() * jokes.length)], action: 'giggle', kind: 'script' };
+  if (/\b(bug|defect|broken|crash)\b/.test(q)) return { text: 'A bug?! 🐞 Where?! …Relax. Catching those before you do is literally Sagar’s job.', action: 'shake', kind: 'script' };
+  if (/\b(spin|flip|twirl)\b/.test(q)) return { text: 'Wheeee! 🌀 Don’t tell anyone I get motion sick.', action: 'spin', kind: 'script' };
+  if (/\b(jump|hop)\b/.test(q)) return { text: 'Boing! My springs are older than some frameworks.', action: 'hop', kind: 'script' };
+  if (/thank|awesome|cool|nice|love|great|amazing/.test(q)) return { text: 'Aww, my circuits are blushing. 🥹', action: 'celebrate', kind: 'script' };
+  if (/who are you|what are you|your name/.test(q)) return { text: 'I’m SAGE-E, a virtual bot! Sagar’s portfolio guide, file fetcher and part-time dancer. Mostly rust, entirely enthusiastic.', action: 'wave', kind: 'script' };
   const id = detectIntent(text);
-  if (id) return { text: answers[id], action: 'present', open: id };
+  if (id) return { text: answers[id], action: 'present', open: id, kind: 'intent' };
   return {
     text: 'Hmm, that’s not in my files yet. 🤔 I know about Sagar’s experience, projects, results, skills, education, resume, and how to reach him.',
     action: 'lookAround',
+    kind: 'fallback',
     chips: ['What did he build?', 'Where has he worked?', 'How do I contact him?'],
   };
 }
@@ -134,7 +136,44 @@ export default function App() {
     setTypingId(sage.id);
   };
 
-  const submit = (raw: string) => {
+  const llmRun = useRef(0); // bumps on every question/reset so stale gateway answers are ignored
+  const llmAbort = useRef<AbortController | null>(null);
+
+  const deliver = (reply: Reply) => {
+    setThinking(false);
+    pushSage({ text: reply.text, open: reply.open, chips: reply.chips });
+    if (reply.action) bot.current?.play(reply.action);
+  };
+
+  const askModel = async (text: string, scripted: Reply) => {
+    const run = ++llmRun.current;
+    const ctl = new AbortController();
+    llmAbort.current = ctl;
+    const limit = window.setTimeout(() => ctl.abort(), LLM_TIMEOUT_MS);
+    const nudge = window.setTimeout(() => bot.current?.say('Checking my files… 🗂️', 4000), 12_000);
+    const res = await askGateway(text, ctl.signal);
+    window.clearTimeout(limit);
+    window.clearTimeout(nudge);
+    if (run !== llmRun.current) return; // user hit "New conversation" meanwhile
+    if (res.status === 'ok' && res.answer) {
+      const open = sections.find((x) => x.id === res.section)?.id;
+      deliver({ text: res.answer, action: 'present', open });
+    } else if (res.status === 'timeout') {
+      deliver({ text: TIMEOUT_TEXT, action: 'shake' });
+    } else if (res.status === 'busy') {
+      deliver({ text: 'I’m busy answering someone else right now. 😅 Ask me again in a minute.', action: 'lookAround' });
+    } else if (res.status === 'rate_limited') {
+      deliver({ text: 'Whoa, that’s a lot of questions! Give me a minute to catch my breath. 😮‍💨', action: 'shake' });
+    } else if (res.status === 'refused') {
+      // the gateway deliberately declined: off-topic, unsupported, or a manipulation attempt
+      deliver(scripted.kind === 'intent' ? scripted : { text: GUARDRAIL_TEXT, action: 'shake', chips: GUARDRAIL_CHIPS });
+    } else {
+      // offline / error: the original scripted answer (or the "not in my files" reply)
+      deliver(scripted);
+    }
+  };
+
+  const submit = (raw: string, typed = false) => {
     const text = raw.trim();
     if (!text || thinking) return;
     setInput('');
@@ -145,11 +184,12 @@ export default function App() {
     const n = asked + 1;
     setAsked(n);
     if (n % 5 === 0 && reply.open !== 'contact') pendingInvite.current = true;
-    later(() => {
-      setThinking(false);
-      pushSage({ text: reply.text, open: reply.open, chips: reply.chips });
-      if (reply.action) bot.current?.play(reply.action);
-    }, reducedMotion ? 150 : 650 + Math.random() * 450);
+    const useModel = typed && (LLM_MODE === 'all-typed' ? reply.kind !== 'script' : LLM_MODE === 'unmatched' && reply.kind === 'fallback');
+    if (useModel) {
+      void askModel(text, reply);
+      return;
+    }
+    later(() => deliver(reply), reducedMotion ? 150 : 650 + Math.random() * 450);
   };
 
   const onTyped = () => {
@@ -178,6 +218,8 @@ export default function App() {
 
   const reset = () => {
     timers.current.forEach(clearTimeout);
+    llmRun.current++;
+    llmAbort.current?.abort();
     setMessages([msg({ role: 'sage', text: 'Fresh page, fresh start! What would you like to know about Sagar?' })]);
     setTypingId(null);
     setThinking(false);
@@ -190,7 +232,7 @@ export default function App() {
     bot.current?.walkTo(0);
   };
 
-  const onSubmit = (e: FormEvent) => { e.preventDefault(); submit(input); };
+  const onSubmit = (e: FormEvent) => { e.preventDefault(); submit(input, true); };
 
   const mood: BotMood = thinking ? 'thinking' : typingId !== null ? 'talking' : inviteOpen ? 'puppy' : focused && input.trim() ? 'listening' : 'idle';
   const pageCovers = !!page && !page.closing;
@@ -316,12 +358,12 @@ export default function App() {
                     onChange={(e) => setInput(e.target.value)}
                     onFocus={() => setFocused(true)}
                     onBlur={() => setFocused(false)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(input); } }}
+                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(input, true); } }}
                   />
                   <button className="send" type="submit" disabled={!input.trim() || thinking} aria-label="Send"><Send size={16} /></button>
                 </form>
               </section>
-              <div className="disclaimer">SAGE-E is a scripted guide, not an LLM. Every fact comes from Sagar’s resume.</div>
+              <div className="disclaimer">SAGE-E answers only from Sagar’s resume. Mostly scripted, with a small AI model (on a spare phone at home) for open questions.</div>
             </div>
           </div>
 
