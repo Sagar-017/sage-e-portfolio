@@ -7,7 +7,7 @@ import { SageBot, type BotAction, type BotMood, type SageBotHandle } from './bot
 import SectionPage from './pages/SectionPage';
 import { sfx } from './bot/sound';
 import Habitat, { skyLabel, useHabitat } from './habitat/Habitat';
-import { askGateway, GUARDRAIL_CHIPS, GENERAL_NOTE, GUARDRAIL_TEXT, LLM_MODE, LLM_TIMEOUT_MS, TIMEOUT_TEXT } from './llm';
+import { askGateway, GENERAL_NOTE, LLM_MODE, LLM_TIMEOUT_MS, makeVariety, TIMEOUT_TEXT } from './llm';
 import { answers, detectIntent, jokes, profile, sectionById, sections, type SectionId } from './content';
 
 type Msg = { id: number; role: 'sage' | 'visitor'; text: string; open?: SectionId; invite?: boolean; chips?: string[] };
@@ -17,7 +17,7 @@ const NAV_ICONS: Record<SectionId, typeof UserRound> = {
   about: UserRound, experience: Briefcase, projects: FolderOpen, achievements: Trophy,
   skills: Wrench, education: GraduationCap, resume: FileText, contact: MessageCircle,
 };
-const STARTERS = ['Who is Sagar?', 'Show me the numbers', 'What did he build?', 'Make SAGE-E dance 🕺', 'Tell me a QA joke'];
+const STARTERS = ['Who is Sagar?', 'Why should we hire him?', 'How does he test AI chatbots?', 'What is regression testing?', 'Make SAGE-E dance 🕺'];
 const WELCOME = 'Hi! I’m SAGE-E, a virtual bot and Sagar’s slightly rusty career assistant. 👋 Ask me anything about him, or pick a file. Psst… you can poke me, or even pick me up.';
 
 let nextId = 1;
@@ -136,6 +136,7 @@ export default function App() {
     setTypingId(sage.id);
   };
 
+  const variety = useRef(makeVariety());
   const llmRun = useRef(0); // bumps on every question/reset so stale gateway answers are ignored
   const llmAbort = useRef<AbortController | null>(null);
 
@@ -156,8 +157,13 @@ export default function App() {
     window.clearTimeout(nudge);
     if (run !== llmRun.current) return; // user hit "New conversation" meanwhile
     if (res.status === 'ok' && res.answer) {
+      variety.current.ok();
       const open = sections.find((x) => x.id === res.section)?.id;
-      deliver({ text: res.source === 'general' ? res.answer + GENERAL_NOTE : res.answer, action: res.source === 'general' ? 'nod' : 'present', open });
+      const general = res.source === 'general';
+      deliver({ text: general ? res.answer + GENERAL_NOTE : res.answer, action: general ? 'nod' : 'present', open, chips: res.chips?.length ? res.chips : undefined });
+    } else if (res.status === 'suggest' && res.chips?.length) {
+      // not sure which question was meant: offer only questions the bank can answer
+      deliver({ text: variety.current.suggest(), action: 'lookAround', chips: res.chips });
     } else if (res.status === 'timeout') {
       deliver({ text: TIMEOUT_TEXT, action: 'shake' });
     } else if (res.status === 'busy') {
@@ -166,7 +172,8 @@ export default function App() {
       deliver({ text: 'Whoa, that’s a lot of questions! Give me a minute to catch my breath. 😮‍💨', action: 'shake' });
     } else if (res.status === 'refused') {
       // the gateway deliberately declined: off-topic, unsupported, or a manipulation attempt
-      deliver(scripted.kind === 'intent' ? scripted : { text: GUARDRAIL_TEXT, action: 'shake', chips: GUARDRAIL_CHIPS });
+      const r = variety.current.refusal(res.reason);
+      deliver({ text: r.text, action: 'shake', chips: r.chips, open: r.open });
     } else {
       // offline / error: the original scripted answer (or the "not in my files" reply)
       deliver(scripted);
@@ -184,7 +191,7 @@ export default function App() {
     const n = asked + 1;
     setAsked(n);
     if (n % 5 === 0 && reply.open !== 'contact') pendingInvite.current = true;
-    const useModel = typed && (LLM_MODE === 'all-typed' ? reply.kind !== 'script' : LLM_MODE === 'unmatched' && reply.kind === 'fallback');
+    const useModel = (typed || LLM_MODE === 'all-typed') && (LLM_MODE === 'all-typed' ? reply.kind !== 'script' : LLM_MODE === 'unmatched' && reply.kind === 'fallback');
     if (useModel) {
       void askModel(text, reply);
       return;
@@ -218,7 +225,7 @@ export default function App() {
 
   const reset = () => {
     timers.current.forEach(clearTimeout);
-    llmRun.current++;
+    llmRun.current++; variety.current.reset();
     llmAbort.current?.abort();
     setMessages([msg({ role: 'sage', text: 'Fresh page, fresh start! What would you like to know about Sagar?' })]);
     setTypingId(null);

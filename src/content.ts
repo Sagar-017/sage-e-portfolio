@@ -156,6 +156,21 @@ export const projects: Project[] = [
     // PLACEHOLDER: add a link if you want one on the card, e.g.
     // link: { label: 'Setup notes on GitHub', url: 'https://github.com/Sagar-017/<repo-name>' },
   },
+  {
+    name: 'SAGE-E: a two-model AI bot on a Raspberry Pi and a spare phone',
+    tags: ['Python', 'FastAPI', 'MiniLM', 'ONNX Runtime', 'llama.cpp', 'Gemma 3', 'Termux', 'Docker', 'Raspberry Pi', 'pytest', 'Guardrails'],
+    short: 'The bot on this page. Interview questions are matched on my Raspberry Pi by a small sentence model; everyday questions go to a small LLM on a spare Android phone.',
+    description:
+      'SAGE-E, the bot on this page, uses two small open-source models on hardware I already had. On my Raspberry Pi, a Python FastAPI gateway checks each question (length, prompt-injection patterns, per-visitor rate limits). It then matches the question against 112 interview answers I wrote from my resume, using all-MiniLM-L6-v2 (a 23 MB sentence model running on ONNX Runtime), a keyword score and a small trained classifier. A match returns my hand-written answer in milliseconds, so the bot can’t invent facts about me. When it isn’t sure, it offers “did you mean” options instead of guessing. Simple everyday questions go to Gemma 3 1B, running with llama.cpp in Termux on a spare Moto G5 Plus on my home network. Those answers are kept to two sentences and labelled as not from my resume. Anything else (current events, risky or very long requests) gets a guardrail message. The phone stays on my local network and its API key never leaves the Pi.',
+    highlights: [
+      'Two models, each where it fits: MiniLM on the Pi for matching, Gemma 3 1B on a phone for everyday answers',
+      'Interview answers are hand-written, so the bot doesn’t make up facts about me',
+      'Tested like a product: tuned on one set of questions, then scored once on 100 new ones it had never seen (93 correct, 5 wrong, 40 of 40 off-topic questions refused)',
+      'Python gateway with input checks, prompt-injection blocking, rate limits and a 3-minute timeout',
+      '52 automated pytest tests for matching, guardrails, timeouts and failure cases',
+      'Runs on my own hardware, with no paid services',
+    ],
+  },
 ];
 
 export const githubProject = { label: 'Playwright framework on GitHub', url: 'https://github.com/Sagar-017/playwright-saucedemo-framework' };
@@ -190,7 +205,7 @@ export const answers: Record<SectionId, string> = {
   experience:
     'Two chapters! Ubisoft India (2018–2021), where he took Riders Republic through Sony certification with zero failed submissions. Then Yardi Software (2022–now), testing OpenAI-powered Chat IQ and agentic flows.',
   projects:
-    'He built a Python Playwright tool that automates 45 of 120 regression cases, an MCP + Cursor workflow that turns issues into test cases, and a Copilot agent that writes findings up in 5 minutes instead of 30. He even built the Raspberry Pi home server I live on! 🏠',
+    'He built a Python Playwright tool that automates 45 of 120 regression cases, an MCP + Cursor workflow that turns issues into test cases, and a Copilot agent that writes findings up in 5 minutes instead of 30. He built the Raspberry Pi home server I live on 🏠, and even my own brain: two small AI models, one on the Pi that matches your questions and one on a spare phone for everyday ones. 📱',
   achievements:
     'Headline number: the monthly regression went from 3+ days to 1.5–2. That’s 33–50% faster. There are more numbers in the file.',
   skills:
